@@ -78,11 +78,15 @@ public final class RadioApi {
         c.setReadTimeout(25000);
         c.setRequestProperty("User-Agent", UA);
         c.setRequestProperty("Accept", "application/json");
-        int code = c.getResponseCode();
-        InputStream is = (code >= 400) ? c.getErrorStream() : c.getInputStream();
-        String body = readAll(is);
-        if (code >= 400) throw new Exception("Serveur Radio Browser : HTTP " + code);
-        return body;
+        try {
+            int code = c.getResponseCode();
+            if (code >= 400) throw new Exception("Serveur Radio Browser : HTTP " + code);
+            try (InputStream stream = c.getInputStream()) {
+                return readAll(stream);
+            }
+        } finally {
+            c.disconnect();
+        }
     }
 
     private static List<RadioStation> parse(String json) throws Exception {

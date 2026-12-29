@@ -50,6 +50,12 @@ public class RadioService extends Service {
     private int state = STATE_IDLE;
     private boolean pausedByFocus = false;
     private Runnable guard;
+    private final Runnable retry = this::startPlayback;
+    private RadioStation pendingStation;
+    public String getStationUrl() { return stationUrl; }
+    public void clearListener(Listener owner) {
+        if (listener == owner) listener = null;
+    }
 
     public class LocalBinder extends Binder {
         public RadioService getService() { return RadioService.this; }
@@ -89,6 +95,9 @@ public class RadioService extends Service {
                 if (url != null && !url.isEmpty()) {
                     stationName = name == null ? "" : name;
                     stationUrl = url;
+                    pendingStation = new RadioStation(stationName, url, intent.getStringExtra("country"),
+                            intent.getStringExtra("tags"), intent.getStringExtra("favicon"),
+                            bitrate, intent.getStringExtra("codec"));
                     retries = 0;
                     startPlayback();
                 }
@@ -100,6 +109,9 @@ public class RadioService extends Service {
     // ------------------------------------------------------------- lecture
 
     private void startPlayback() {
+        handler.removeCallbacks(retry);
+        cancelGuard();
+        pausedByFocus = false;
         stopPlayerOnly();
         setState(STATE_LOADING, "Connexion…");
         startForeground(1, buildNotification("Connexion…", false));
@@ -115,9 +127,14 @@ public class RadioService extends Service {
             mp.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
             mp.setDataSource(stationUrl);
             mp.setOnPreparedListener(p -> {
+                if (p != player) return;
                 cancelGuard();
                 requestFocus();
                 p.start();
+                if (pendingStation != null) {
+                    new StationLibrary(this).played(pendingStation);
+                    pendingStation = null;
+                }
                 AudioState.sessionId = p.getAudioSessionId();
                 AudioState.currentStation = stationName;
                 setState(STATE_PLAYING, bitrate > 0 ? bitrate + " kbps" : null);
@@ -125,11 +142,13 @@ public class RadioService extends Service {
                 EqualizerActivity.applySaved(this, AudioState.sessionId);
             });
             mp.setOnErrorListener((p, what, extra) -> {
+                if (p != player) return true;
                 cancelGuard();
                 onStreamError();
                 return true;
             });
             mp.setOnCompletionListener(p -> {
+                if (p != player) return;
                 setState(STATE_IDLE, "Flux terminé");
                 stopForegroundCompat();
             });
@@ -160,7 +179,7 @@ public class RadioService extends Service {
             retries++;
             setState(STATE_LOADING, "Reconnexion " + retries + "/2…");
             stopPlayerOnly();
-            handler.postDelayed(this::startPlayback, 1500L * retries);
+            handler.postDelayed(retry, 1500L * retries);
         } else {
             setState(STATE_ERROR, "Flux indisponible");
             AudioState.sessionId = 0;
@@ -191,6 +210,7 @@ public class RadioService extends Service {
 
     @Override
     public void onDestroy() {
+        handler.removeCallbacks(retry);
         cancelGuard();
         stopPlayerOnly();
         abandonFocus();

@@ -8,7 +8,6 @@ import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
 import android.os.Build;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
@@ -43,7 +42,13 @@ public class MainActivity extends Activity {
     private boolean bound = false;
     private boolean notificationAsked = false;
 
-    private final ExecutorService net = Executors.newSingleThreadExecutor();
+    private final ExecutorService net = Executors.newFixedThreadPool(3);
+    private final RadioService.Listener listener = this::onRadioState;
+    private StationLibrary library;
+    private Button[] tabs;
+    private int section;
+    private List<RadioStation> catalog = new ArrayList<>();
+    private String catalogStatus = "Chargement…";
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     private final List<Country> countries = new ArrayList<>();
@@ -51,13 +56,13 @@ public class MainActivity extends Activity {
     private String selectedCountry = "";
     private String selectedTag = "";
     private boolean ready = false;
-    private long loadToken = 0;
+    private volatile long loadToken = 0;
 
     private final ServiceConnection connection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
             radio = ((RadioService.LocalBinder) binder).getService();
             bound = true;
-            radio.setListener((state, station, message) -> onRadioState(state, station, message));
+            radio.setListener(listener);
         }
         @Override public void onServiceDisconnected(ComponentName name) {
             radio = null;
@@ -80,8 +85,28 @@ public class MainActivity extends Activity {
         ImageButton btnMiniStop = findViewById(R.id.btnMiniStop);
         TextView btnMiniEq = findViewById(R.id.btnMiniEq);
 
-        adapter = new StationAdapter(this);
+        library = new StationLibrary(this);
+        adapter = new StationAdapter(this, library, station -> {
+            library.toggle(station);
+            if (section == 1) showSection(1);
+            else adapter.notifyDataSetChanged();
+        });
+        tabs = new Button[]{findViewById(R.id.catalog), findViewById(R.id.favorites),
+                findViewById(R.id.recent)};
+        for (int i = 0; i < tabs.length; i++) {
+            final int index = i;
+            tabs[i].setOnClickListener(v -> showSection(index));
+        }
+        findViewById(R.id.clearRecent).setOnClickListener(v ->
+                new android.app.AlertDialog.Builder(this)
+                        .setMessage("Effacer toutes les écoutes récentes ?")
+                        .setNegativeButton("Annuler", null)
+                        .setPositiveButton("Effacer", (dialog, which) -> {
+                            library.clearRecent();
+                            showSection(2);
+                        }).show());
         list.setAdapter(adapter);
+        showSection(savedInstanceState == null ? 0 : savedInstanceState.getInt("section"));
         list.setOnItemClickListener((parent, view, position, id) -> play(adapter.station(position)));
 
         btnSearch.setOnClickListener(v -> loadStations());
@@ -175,7 +200,9 @@ public class MainActivity extends Activity {
 
         spCountry.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
-                selectedCountry = countries.get(pos).code;
+                String code = countries.get(pos).code;
+                if (code.equals(selectedCountry)) return;
+                selectedCountry = code;
                 if (ready) loadStations();
             }
             @Override public void onNothingSelected(AdapterView<?> p) { }
@@ -183,7 +210,9 @@ public class MainActivity extends Activity {
 
         spStyle.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
-                selectedTag = pos == 0 ? "" : styles.get(pos);
+                String tag = pos == 0 ? "" : styles.get(pos);
+                if (tag.equals(selectedTag)) return;
+                selectedTag = tag;
                 if (ready) loadStations();
             }
             @Override public void onNothingSelected(AdapterView<?> p) { }
@@ -199,6 +228,7 @@ public class MainActivity extends Activity {
             final List<Country> fc = c;
             final List<String> ft = t;
             ui.post(() -> {
+                if (isDestroyed()) return;
                 if (fc != null && !fc.isEmpty()) {
                     countries.clear();
                     countries.add(new Country("Tous les pays", "", 0));
@@ -218,23 +248,63 @@ public class MainActivity extends Activity {
 
     // --------------------------------------------------------------- données
 
+    private void showSection(int index) {
+        boolean changed = section != index;
+        section = index;
+        for (int i = 0; i < tabs.length; i++) {
+            tabs[i].setSelected(i == section);
+            tabs[i].setTextColor(i == section ? 0xFF00171B : 0xFF9AEAF4);
+            tabs[i].setBackgroundColor(i == section ? 0xFF00E5FF : 0xFF09252B);
+        }
+        findViewById(R.id.filters).setVisibility(index == 0 ? View.VISIBLE : View.GONE);
+        List<RadioStation> items = index == 0 ? catalog :
+                index == 1 ? library.favorites() : library.recent();
+        adapter.setItems(items);
+        if (changed) list.setSelection(0);
+        findViewById(R.id.clearRecent).setVisibility(index == 2 && !items.isEmpty()
+                ? View.VISIBLE : View.GONE);
+        if (index == 0) status.setText(catalogStatus);
+        else if (items.isEmpty()) status.setText(index == 1
+                ? "Touchez ☆ dans Radios pour ajouter un favori." : "Aucune écoute récente.");
+        else status.setText(items.size() + (items.size() == 1 ? " station" : " stations"));
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        out.putInt("section", section);
+        super.onSaveInstanceState(out);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (section == 2) showSection(2);
+        if (radio != null) radio.setListener(listener);
+    }
+
     private void loadStations() {
         final long token = ++loadToken;
         final String q = search.getText().toString();
-        status.setText(R.string.loading);
+        final String country = selectedCountry, tag = selectedTag;
+        catalogStatus = getString(R.string.loading);
+        if (section == 0) status.setText(catalogStatus);
         net.execute(() -> {
             try {
+                if (token != loadToken) return;
                 final List<RadioStation> stations =
-                        RadioApi.search(q, selectedCountry, selectedTag);
+                        RadioApi.search(q, country, tag);
                 ui.post(() -> {
-                    if (token != loadToken) return;
-                    adapter.setItems(stations);
-                    status.setText(buildStatus(stations.size(), q));
+                    if (token != loadToken || isDestroyed()) return;
+                    catalog = stations;
+                    catalogStatus = buildStatus(stations.size(), q);
+                    if (section == 0) {
+                        showSection(0);
+                        list.setSelection(0);
+                    }
                 });
             } catch (final Exception e) {
                 ui.post(() -> {
-                    if (token != loadToken) return;
-                    status.setText("Erreur : " + e.getMessage());
+                    if (token != loadToken || isDestroyed()) return;
+                    catalogStatus = "Annuaire indisponible • GO pour réessayer";
+                    if (section == 0) status.setText(catalogStatus);
                 });
             }
         });
@@ -268,6 +338,10 @@ public class MainActivity extends Activity {
 
         Intent i = new Intent(this, RadioService.class);
         i.setAction(RadioService.ACTION_PLAY);
+        i.putExtra("country", s.country);
+        i.putExtra("tags", s.tags);
+        i.putExtra("codec", s.codec);
+        i.putExtra("favicon", s.favicon);
         i.putExtra("name", s.name);
         i.putExtra("url", s.url);
         i.putExtra("bitrate", s.bitrate);
@@ -278,6 +352,16 @@ public class MainActivity extends Activity {
 
     private void onRadioState(int state, String station, String message) {
         if (miniName != null && station != null && !station.isEmpty()) miniName.setText(station);
+        boolean active = state == RadioService.STATE_PLAYING || state == RadioService.STATE_LOADING;
+        miniPlayer.setVisibility(active ? View.VISIBLE : View.GONE);
+        ((ImageButton) findViewById(R.id.btnMiniPlay)).setImageResource(
+                state == RadioService.STATE_PLAYING ? R.drawable.ic_pause : R.drawable.ic_play);
+        if (active && radio != null) adapter.setPlaying(radio.getStationUrl());
+        if (state == RadioService.STATE_PLAYING && section == 2) showSection(2);
+        if (state == RadioService.STATE_IDLE && message == null) {
+            adapter.setPlaying(null);
+            return;
+        }
         switch (state) {
             case RadioService.STATE_PLAYING:
                 status.setText("▶ " + station + (message != null ? "  •  " + message : ""));
@@ -298,6 +382,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        ++loadToken;
+        if (radio != null) radio.clearListener(listener);
         super.onDestroy();
         if (bound) {
             try { unbindService(connection); } catch (Exception ignored) { }

@@ -7,8 +7,8 @@ android {
         applicationId 'fr.cyberpunk.worldradio'
         minSdk 24
         targetSdk 35
-        versionCode 17
-        versionName '7.0.2'
+        versionCode 18
+        versionName '7.1.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

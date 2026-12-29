@@ -17,7 +17,15 @@ public class StationAdapter extends BaseAdapter {
     private final List<RadioStation> items = new ArrayList<>();
     private String playingUrl;
 
-    public StationAdapter(Context ctx) { this.ctx = ctx; }
+    private final StationLibrary library;
+    private final java.util.function.Consumer<RadioStation> onFavorite;
+
+    public StationAdapter(Context ctx, StationLibrary library,
+                          java.util.function.Consumer<RadioStation> onFavorite) {
+        this.ctx = ctx;
+        this.library = library;
+        this.onFavorite = onFavorite;
+    }
 
     public void setItems(List<RadioStation> list) {
         items.clear();
@@ -45,6 +53,7 @@ public class StationAdapter extends BaseAdapter {
             h.logo = v.findViewById(R.id.logo);
             h.name = v.findViewById(R.id.name);
             h.sub = v.findViewById(R.id.sub);
+            h.star = v.findViewById(R.id.star);
             h.dot = v.findViewById(R.id.dot);
             v.setTag(h);
         }
@@ -52,6 +61,11 @@ public class StationAdapter extends BaseAdapter {
         RadioStation s = items.get(position);
         h.num.setText((position + 1) + ".");
         h.name.setText(s.name);
+        boolean saved = library.contains(s);
+        h.star.setText(saved ? "★" : "☆");
+        h.star.setTextColor(saved ? 0xFFFFD166 : 0xFF70CAD6);
+        h.star.setContentDescription(saved ? "Retirer des favoris • " + s.name : "Ajouter aux favoris • " + s.name);
+        h.star.setOnClickListener(vStar -> onFavorite.accept(s));
         h.sub.setText(s.subtitle());
         ImageLoader.load(s.favicon, h.logo);
         h.dot.setVisibility(s.url.equals(playingUrl) ? View.VISIBLE : View.INVISIBLE);
@@ -59,7 +73,7 @@ public class StationAdapter extends BaseAdapter {
     }
 
     static class Holder {
-        TextView num;
+        TextView num, star;
         ImageView logo;
         TextView name;
         TextView sub;

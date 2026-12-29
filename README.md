@@ -6,6 +6,14 @@ Thème visuel **Tron** : noir absolu, cyan néon, halos lumineux, grille en pers
 
 ---
 
+## Nouveautés de la version 7.1.0
+
+- **Radios** affiche le catalogue sans attendre le chargement des filtres.
+- Touchez **☆** pour ajouter une radio aux **Favoris**, puis **★** pour la retirer sans couper la lecture.
+- **Historique** conserve les 30 dernières stations démarrées, sans doublon par adresse. Vous pouvez effacer la liste après confirmation.
+- Ces deux listes sont enregistrées sur le téléphone et restent consultables quand l’annuaire est indisponible. L’écoute requiert Internet.
+- Changer de radio annule la reconnexion en attente. Le mini-lecteur retrouve l’état du service au retour du lecteur plein écran.
+
 ## ✨ Fonctionnalités
 
 | Fonction | Détail |
@@ -107,7 +115,7 @@ app/src/main/java/fr/cyberpunk/worldradio/
 - `MediaPlayer` ne lit pas tous les flux **HLS (`.m3u8`)** ou **HE-AAC** — passer à ExoPlayer serait la suite logique
 - L'égaliseur utilise l'API matérielle `Equalizer` : le nombre réel de bandes dépend de l'appareil (souvent 5) ; les 8 curseurs sont répartis sur les bandes matérielles les plus proches
 - Le spectre « réel » nécessite la permission `RECORD_AUDIO` (exigence Android) ; l'app n'enregistre rien, elle analyse uniquement sa propre sortie audio
-- Pas de favoris ni d'historique pour l'instant
+
 
 ## 📄 Licence
 

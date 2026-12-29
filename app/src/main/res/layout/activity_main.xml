@@ -46,8 +46,50 @@
                 android:background="@drawable/live_dot" />
         </LinearLayout>
 
-        <!-- zone LCD : recherche + filtres + état -->
         <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/catalog"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:padding="2dp"
+                android:textAllCaps="false"
+                android:textSize="14sp"
+                android:text="Radios" />
+
+            <Button
+                android:id="@+id/favorites"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:padding="2dp"
+                android:textAllCaps="false"
+                android:textSize="14sp"
+                android:text="Favoris" />
+
+            <Button
+                android:id="@+id/recent"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:minHeight="48dp"
+                android:padding="2dp"
+                android:textAllCaps="false"
+                android:textSize="14sp"
+                android:text="Historique" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/filters"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="3dp"
@@ -78,9 +120,9 @@
                     android:background="#000000"
                     android:paddingStart="8dp"
                     android:paddingEnd="8dp"
-                    android:hint="radio, pays, style…"
+                    android:hint="Nom de la radio"
                     android:textColor="#B8F7FF"
-                    android:textColorHint="#1B5E20"
+                    android:textColorHint="#75A9B0"
                     android:typeface="monospace"
                     android:textSize="14sp"
                     android:inputType="text"
@@ -120,6 +162,17 @@
                     android:layout_marginStart="6dp" />
             </LinearLayout>
 
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/clearRecent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Effacer l’historique"
+            android:textColor="#B8F7FF"
+            android:background="#122831"
+            android:visibility="gone" />
+
             <TextView
                 android:id="@+id/status"
                 android:layout_width="match_parent"
@@ -130,7 +183,6 @@
                 android:paddingTop="4dp"
                 android:paddingBottom="4dp"
                 android:text="Chargement…" />
-        </LinearLayout>
 
         <!-- playlist -->
         <ListView
